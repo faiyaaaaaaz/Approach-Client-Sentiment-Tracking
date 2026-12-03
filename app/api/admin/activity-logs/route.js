@@ -319,7 +319,9 @@ export async function GET(request) {
     if (status) logsQuery = logsQuery.eq("status", status);
     if (area) logsQuery = logsQuery.eq("area", area);
     if (!includeRoutine && !actionType) {
-      logsQuery = logsQuery.not("action_type", "in", '("page_viewed","session_heartbeat")');
+      // Page visits and result opens are the point of the log, so they stay
+      // visible. Only the once-a-minute heartbeat and idle-return noise is hidden.
+      logsQuery = logsQuery.not("action_type", "in", '("session_heartbeat","session_resumed")');
     }
     if (startDate) logsQuery = logsQuery.gte("created_at", `${startDate}T00:00:00.000Z`);
     if (endDate) logsQuery = logsQuery.lte("created_at", `${endDate}T23:59:59.999Z`);

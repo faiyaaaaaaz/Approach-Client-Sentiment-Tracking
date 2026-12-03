@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "../../lib/supabase";
+import { startLiveResultsWatcher } from "../../lib/liveResults";
 import DisputeVerdictButton, { canUserDisputeResult, disputeStatusLabel, useExistingDispute } from "../components/DisputeVerdictButton";
 import MasterVerdictEditButton from "../components/MasterVerdictEditButton";
 
@@ -273,6 +274,22 @@ function ConversationPreviewModal({ conversationId, previewContext = null, profi
     setPreviewAttempt(0);
   }, [conversationId]);
 
+  // Opening a result is recorded the moment the modal opens, so it is counted
+  // even when the Intercom transcript is slow or fails to load.
+  useEffect(() => {
+    const trackedResultId = previewContext?.id || previewContext?.result_id;
+    if (!conversationId || !trackedResultId) return;
+    supabase.auth.getSession().then(({ data: trackedSession }) => {
+      const trackedToken = trackedSession?.session?.access_token;
+      if (!trackedToken) return;
+      fetch("/api/engagement/event", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + trackedToken },
+        body: JSON.stringify({ event_type: "result_opened", result_id: trackedResultId, conversation_id: conversationId, source_page: "/results" }),
+        keepalive: true,
+      }).catch(() => null);
+    }).catch(() => null);
+  }, [conversationId, previewContext?.id, previewContext?.result_id]);
   useEffect(() => {
     let cancelled = false;
     let controller = null;
@@ -311,14 +328,6 @@ function ConversationPreviewModal({ conversationId, previewContext = null, profi
         if (!cancelled) {
           setData(payload);
           const resultId = previewContext?.id || previewContext?.result_id;
-          if (resultId) {
-            fetch("/api/engagement/event", {
-              method: "POST",
-              headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-              body: JSON.stringify({ event_type: "conversation_preview_loaded", result_id: resultId, conversation_id: conversationId, source_page: "/results" }),
-              keepalive: true,
-            }).catch(() => null);
-          }
         }
       } catch (previewError) {
         if (!cancelled) {
@@ -587,7 +596,15 @@ function readClientCache(key) {
   if (typeof window === "undefined") return null;
 
   try {
-    const raw = window.sessionStorage.getItem(key);
+    let raw = window.sessionStorage.getItem(key);
+    if (!raw) {
+      // A new tab or a later visit starts from the last saved copy instead of an
+      // empty screen. It is shown at once and refreshed in the background, and it
+      // is removed when the user signs out or the daily session ends.
+      raw = window.localStorage.getItem(key);
+      const saved = raw ? JSON.parse(raw) : null;
+      if (!saved || Date.now() - Number(saved.savedAt || 0) > 24 * 3600000) return null;
+    }
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === "object" ? parsed : null;
@@ -600,7 +617,9 @@ function writeClientCache(key, value) {
   if (typeof window === "undefined") return;
 
   try {
-    window.sessionStorage.setItem(key, JSON.stringify(value));
+    const serialized = JSON.stringify(value);
+    window.sessionStorage.setItem(key, serialized);
+    try { window.localStorage.setItem(key, serialized); } catch (_storageError) { /* quota */ }
   } catch (_error) {
     // Ignore quota or serialization failures.
   }
@@ -1618,6 +1637,7 @@ export default function ResultsPage() {
       } finally { refreshing = false; }
     };
     const intervalId = window.setInterval(refreshRecent, 60 * 1000);
+    const stopLiveWatcher = startLiveResultsWatcher(supabase, () => refreshRecent());
     window.addEventListener("focus", refreshRecent);
     const onTeamUpdate = () => refreshRecent();
     const onStorage = (event) => { if (event.key === "supervisor-teams-data-version") refreshRecent(); };
@@ -1625,6 +1645,7 @@ export default function ResultsPage() {
     window.addEventListener("storage", onStorage);
     return () => {
       window.clearInterval(intervalId);
+      stopLiveWatcher();
       window.removeEventListener("focus", refreshRecent);
       window.removeEventListener("supervisor-teams-updated", onTeamUpdate);
       window.removeEventListener("storage", onStorage);
@@ -5218,7 +5239,7 @@ td { color: var(--text) !important; border-bottom:1px solid var(--border) !impor
 tr:hover td { background: var(--hover) !important; }
 .sticky-col { background: var(--card) !important; }
 .bar-track, .progress-meter-shell, .progress-shell, .dashboard-loader-bar, .results-loading-bar, .import-percent, .progress-bar { background: var(--hover) !important; border-radius:999px !important; overflow:hidden; }
-.bar-fill, .progress-meter-fill, .progress-bar i, .progress-shell i, .import-percent i { background: linear-gradient(90deg,#635BFF,#A09BFF) !important; border-radius:999px !important; }
+.progress-meter-fill, .progress-bar i, .progress-shell i, .import-percent i { background: linear-gradient(90deg,#635BFF,#A09BFF) !important; border-radius:999px !important; }
 .donut, .donut-base-ring { box-shadow:none !important; }
 .donut-hole { background: var(--card) !important; color: var(--text) !important; border:1px solid var(--border) !important; }
 .conversation-preview-backdrop, .modal-backdrop, .safety-backdrop { background: rgba(5,6,10,.72) !important; backdrop-filter: blur(12px) !important; }

@@ -8,6 +8,7 @@ import CalibrationSnippetsPanel from "../components/CalibrationSnippetsPanel";
 import OverviewReportPanel from "../components/OverviewReportPanel";
 import AutomaticAuditPanel from "../components/AutomaticAuditPanel";
 import OwnerPasswordPanel from "../components/OwnerPasswordPanel";
+import DeveloperKeysPanel from "../components/DeveloperKeysPanel";
 
 const MASTER_ADMIN_EMAIL = String(process.env.NEXT_PUBLIC_PLATFORM_OWNER_EMAIL || "").trim().toLowerCase();
 const TIMEOUT_MS = 15000;
@@ -181,6 +182,13 @@ const ADMIN_SECTION_META = {
     title: "Owner Password",
     eyebrow: "Security & System",
     description: "Verify your email and set password sign-in on this same platform owner account.",
+    permission: "admin_api_vault",
+    ownerOnly: true,
+  },
+  "developer-keys": {
+    title: "Developer Keys",
+    eyebrow: "Security & System",
+    description: "Create read-only API keys so developers can check the app without changing anything.",
     permission: "admin_api_vault",
     ownerOnly: true,
   },
@@ -4421,6 +4429,9 @@ function AdminPageContent() {
           ) : null}
           {isOwnerNow && activeSectionKey === "automatic-audit" ? (
             <AutomaticAuditPanel session={session} />
+          ) : null}
+          {isOwnerNow && activeSectionKey === "developer-keys" ? (
+            <DeveloperKeysPanel session={session} />
           ) : null}
           {isOwnerNow && activeSectionKey === "owner-password" ? (
             <OwnerPasswordPanel session={session} />

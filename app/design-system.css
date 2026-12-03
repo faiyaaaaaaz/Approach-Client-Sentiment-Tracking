@@ -1,0 +1,923 @@
+/* ============================================================================
+   NEXT OKR DASHBOARD DESIGN SYSTEM - final override stylesheet
+   Imported LAST from layout.js (after globals.css). Component <style> tags that
+   React injects later in the DOM are beaten by specificity, not by order:
+   every rule is prefixed `html:root:root body` (specificity 0,2,2 before the
+   selector itself). !important is used only where the rule being replaced
+   already uses it. All colours come from tokens defined in globals.css, so one
+   rule serves light and dark.
+
+   Sections
+    1  Base: type, selection, focus ring, motion, reduced motion
+    2  Frame: purple frame + content island
+    3  Navigation rail
+    4  App bar, notifications, profile menu
+    5  Page typography
+    6  Cards, panels, KPI tiles
+    7  Buttons
+    8  Inputs
+    9  Badges, chips, status
+   10  Tabs and segmented controls
+   11  Tables
+   12  Modals, drawers, backdrops
+   13  Tooltips, popovers, dropdown menus
+   14  Alerts and messages
+   15  Progress
+   16  Charts
+   17  Login screen
+   18  Launch and loading screens
+   19  Responsive (tablet / mobile shell)
+   ============================================================================ */
+
+/* ---------------------------------------------------------------------------
+   1  BASE
+   --------------------------------------------------------------------------- */
+html:root:root {
+  --wash-start: color-mix(in srgb, #2C237E 7%, #FFFFFF);
+  --progress-fill: rgba(44, 35, 126, 0.52);
+  --pill-primary: #6C63FF; --pill-primary-hover: #5B52F0; --pill-primary-active: #4F46E5;
+  --pill-secondary-bg: #EBE8F4; --pill-secondary-text: #0A0A0A; --pill-secondary-border: transparent;
+  --scrim: rgba(0, 0, 0, 0.30);
+}
+html:root:root[data-theme="dark"] {
+  --wash-start: color-mix(in srgb, #A09BFF 9%, #202939);
+  --progress-fill: #635BFF;
+  --pill-primary: #7B74FF; --pill-primary-hover: #6C63FF; --pill-primary-active: #5B52F0;
+  --pill-secondary-bg: #1A1A1A; --pill-secondary-text: #FFFFFF; --pill-secondary-border: rgba(255, 255, 255, 0.14);
+  --scrim: rgba(0, 0, 0, 0.50);
+}
+
+html:root:root body {
+  font-family: var(--font-sans);
+  background: var(--page);
+  color: var(--text);
+  line-height: 1.5;
+}
+html:root:root body :where(h1, h2, h3, h4, h5, h6, strong, b, button, input, select, textarea, th,
+  .brand-title, .topbar-title, .kpi-card strong, .stat-card strong, .current-view-stats strong,
+  .compact-current-stats strong, .launch-card h1, .login-brand h1, .login-copy h2) {
+  font-family: var(--font-sans) !important;
+}
+html:root:root body :where(code, pre, .notranslate, .conversation-id-result-wrap, .run-id-box, .file-box, .api-key-list) {
+  font-family: var(--font-mono) !important;
+}
+::selection { background: var(--accent); color: #FFFFFF; }
+
+/* Focus is a 2px brand ring with a 2px offset on every keyboard-focusable thing. */
+html:root:root body :focus-visible {
+  outline: 2px solid var(--focus-ring) !important;
+  outline-offset: 2px !important;
+}
+html:root:root body .sidebar :focus-visible,
+html:root:root body .mobile-sidebar :focus-visible {
+  outline-color: color-mix(in srgb, #A09BFF 70%, #FFFFFF) !important;
+}
+html:root:root body :where(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: var(--accent); }
+
+/* Motion tokens: ease-out, 160ms for color/press, 200ms for hovers. */
+html:root:root body :is(button, a, input, select, textarea, .nav-link, .admin-subnav-link, .kpi-card, .bar-item,
+  .multi-option, .run-multi-option, .calendar-day, .results-calendar-day, .admin-calendar-day, .switch, .toggle-chip) {
+  transition-property: background-color, border-color, color, box-shadow, opacity, transform;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease-out);
+}
+html:root:root body :where(button:active:not(:disabled)) { transform: scale(0.98); }
+
+@media (prefers-reduced-motion: reduce) {
+  html:root:root body *,
+  html:root:root body *::before,
+  html:root:root body *::after { transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  html:root:root body :is(.skeleton, .dashboard-skeleton-card)::after,
+  html:root:root body :is(.drill-modal, .dashboard-welcome-strip, .conversation-preview-modal, .kpi-card) { animation: none !important; }
+  html:root:root body .kpi-card:hover { transform: none !important; }
+}
+@keyframes dsSpin { to { transform: rotate(360deg); } }
+
+/* ---------------------------------------------------------------------------
+   2  FRAME: purple frame + content island (desktop)
+   --------------------------------------------------------------------------- */
+html:root:root body .app-bg { display: none !important; }
+html:root:root body .app-shell,
+html:root:root body .shell-frame {
+  background: var(--rail-gradient) fixed !important;
+  color: var(--text) !important;
+}
+html:root:root body .content-shell {
+  min-width: 0;
+  margin: 8px 8px 8px 0;
+  min-height: calc(100vh - 16px);
+  padding: 0;
+  border: 1px solid var(--island-border);
+  border-radius: var(--radius-island);
+  background: var(--canvas) !important;
+  box-shadow: var(--island-shadow);
+}
+html:root:root body .page-content { padding: 16px 24px 24px; }
+html:root:root body .locked-content { min-height: calc(100vh - 140px); }
+@media (min-width: 1101px) {
+  html:root:root body .shell-frame { grid-template-columns: 240px minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  html:root:root body .page-content { padding: 12px 16px 20px; }
+}
+
+/* ---------------------------------------------------------------------------
+   3  NAVIGATION RAIL (same in light and dark)
+   --------------------------------------------------------------------------- */
+html:root:root body .sidebar {
+  width: 240px !important;
+  gap: 16px;
+  padding: 16px 12px 12px;
+  color: #FFFFFF;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.30) transparent;
+}
+html:root:root body .mobile-sidebar {
+  background: var(--rail-gradient) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.10) !important;
+}
+html:root:root body .sidebar .brand-wrap {
+  gap: 8px;
+  padding: 0 8px 12px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+html:root:root body .sidebar .brand-block { gap: 10px !important; }
+html:root:root body .sidebar .brand-mark {
+  width: 36px !important; height: 36px !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, 0.14) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  box-shadow: none !important;
+}
+html:root:root body .sidebar .brand-mark-core { width: 20px !important; height: 20px !important; filter: none; }
+html:root:root body .sidebar .brand-mark-core svg { width: 20px; height: 20px; }
+html:root:root body .sidebar .brand-title {
+  max-width: none; font-size: 15px !important; line-height: 1.2 !important; font-weight: 600 !important;
+  letter-spacing: -0.01em; color: #FFFFFF !important; -webkit-text-fill-color: #FFFFFF !important;
+}
+html:root:root body .sidebar .brand-subtitle {
+  max-width: none; margin-top: 2px !important; font-size: 11px !important; font-weight: 500 !important;
+  color: rgba(255, 255, 255, 0.82) !important;
+}
+html:root:root body .sidebar .nav { padding: 4px 0 !important; gap: 8px; }
+html:root:root body .sidebar .nav-section-label {
+  padding: 0 8px;
+  font-size: 11px !important; font-weight: 600 !important; letter-spacing: 0.06em !important;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.78) !important;
+}
+html:root:root body .sidebar .nav-list { gap: 2px !important; }
+html:root:root body .sidebar .nav-link {
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 8px;
+  min-height: 32px !important;
+  padding: 4px 8px !important;
+  border-radius: var(--radius-sm) !important;
+  font-size: 14px; font-weight: 500;
+  color: rgba(255, 255, 255, 0.92) !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+  transform: none;
+}
+html:root:root body .sidebar .nav-link:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: #FFFFFF !important;
+  transform: none;
+}
+html:root:root body .sidebar .nav-link.active {
+  background: rgba(255, 255, 255, 0.26) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  color: #FFFFFF !important;
+  transform: none;
+}
+html:root:root body .sidebar .nav-link.active::before { display: none !important; content: none !important; }
+html:root:root body .sidebar .nav-link em { font-size: 11px; font-weight: 600; color: rgba(255, 255, 255, 0.82); }
+html:root:root body .sidebar .nav-link-icon {
+  width: 20px !important; height: 20px !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: currentColor !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+html:root:root body .sidebar .nav-link-icon svg { width: 20px; height: 20px; }
+html:root:root body .sidebar .nav-link-icon svg :is(path, rect, circle, line, polyline, polygon, ellipse) { stroke: currentColor; }
+html:root:root body .sidebar .locked-nav { opacity: 0.8 !important; }
+
+/* Admin sub navigation */
+html:root:root body .sidebar .admin-subnav {
+  margin: 4px 0 0 10px !important;
+  padding: 4px 0 0 8px !important;
+  border: 0 !important;
+  border-left: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html:root:root body .sidebar .admin-subnav::before { display: none !important; }
+html:root:root body .sidebar .admin-subnav-group { gap: 2px; margin: 8px 0 !important; padding-left: 0 !important; border-top: 0 !important; }
+html:root:root body .sidebar .admin-subnav-group + .admin-subnav-group { margin-top: 12px !important; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.08) !important; }
+html:root:root body .sidebar .admin-subnav-label {
+  min-height: 0; padding: 0 8px 4px;
+  border: 0; border-radius: 0; background: transparent !important;
+  font-size: 11px !important; font-weight: 600 !important; letter-spacing: 0.06em !important;
+  color: rgba(255, 255, 255, 0.78) !important;
+}
+html:root:root body .sidebar .admin-subnav-link,
+html:root:root body .sidebar .admin-subnav a {
+  grid-template-columns: 20px minmax(0, 1fr) !important;
+  gap: 8px !important;
+  min-height: 32px !important;
+  padding: 4px 8px !important;
+  border-radius: var(--radius-sm) !important;
+  color: rgba(255, 255, 255, 0.92) !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+html:root:root body .sidebar .admin-subnav-link:hover,
+html:root:root body .sidebar .admin-subnav a:hover { background: rgba(255, 255, 255, 0.16) !important; color: #FFFFFF !important; transform: none !important; }
+html:root:root body .sidebar .admin-subnav-link.active,
+html:root:root body .sidebar .admin-subnav a.active {
+  background: rgba(255, 255, 255, 0.26) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  color: #FFFFFF !important;
+}
+html:root:root body .sidebar .admin-subnav-link span:not(.nav-link-icon) { font-size: 13px; font-weight: 500; letter-spacing: 0; line-height: 1.25; }
+html:root:root body .sidebar .admin-subnav-link .nav-link-icon { width: 20px !important; height: 20px !important; background: transparent !important; border: 0 !important; transform: none !important; }
+html:root:root body .sidebar .admin-subnav-link::after { display: none; }
+
+/* Footer credit */
+html:root:root body .sidebar .sidebar-mini {
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.10) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+}
+html:root:root body .sidebar .sidebar-mini span { margin-bottom: 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255, 255, 255, 0.78) !important; }
+html:root:root body .sidebar .sidebar-mini strong { font-size: 14px; font-weight: 600; color: #FFFFFF !important; -webkit-text-fill-color: #FFFFFF !important; }
+
+/* ---------------------------------------------------------------------------
+   4  APP BAR (52px), notifications, profile menu
+   --------------------------------------------------------------------------- */
+html:root:root body .topbar {
+  position: sticky !important;
+  top: 8px;
+  z-index: 900 !important;
+  min-height: 52px;
+  margin: 0;
+  padding: 8px 16px;
+  gap: 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border) !important;
+  border-radius: 11px 11px 0 0;
+  background: var(--chrome-bar) !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+/* Keeps the 8px frame gutter solid above the sticky bar while the page scrolls. */
+html:root:root body .topbar::before {
+  content: "";
+  position: absolute;
+  left: -1px; right: -1px; top: -8px; height: 8px;
+  background: var(--rail-gradient) fixed;
+  pointer-events: none;
+  z-index: -1;
+}
+html:root:root body .topbar-kicker {
+  font-size: 11px !important; font-weight: 600 !important; letter-spacing: 0.06em !important; line-height: 13px;
+  text-transform: uppercase; color: var(--subtle) !important;
+}
+html:root:root body .topbar-title {
+  margin-top: 2px; font-size: 15px !important; line-height: 20px !important; font-weight: 600 !important;
+  letter-spacing: -0.01em; color: var(--text) !important; max-width: min(980px, 64vw);
+}
+html:root:root body .topbar-actions { gap: 8px; }
+html:root:root body :is(.theme-toggle-btn, .hamburger-btn, .notification-button) {
+  width: 36px !important; height: 36px !important;
+  border-radius: var(--radius) !important;
+  background: var(--control-bg) !important;
+  border: 1px solid var(--border-strong) !important;
+  color: var(--text) !important;
+  box-shadow: none !important;
+}
+html:root:root body :is(.theme-toggle-btn, .hamburger-btn, .notification-button):hover {
+  background: var(--control-bg-hover) !important; color: var(--text) !important; border-color: var(--border-strong) !important;
+}
+html:root:root body .notification-button > span {
+  background: var(--danger-fill); border: 2px solid var(--chrome-bar); color: #FFFFFF; border-radius: 999px;
+}
+html:root:root body .profile-button {
+  min-height: 40px !important;
+  padding: 4px 10px 4px 4px;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 8px;
+  border-radius: var(--radius) !important;
+  background: var(--control-bg) !important;
+  border: 1px solid var(--border-strong) !important;
+}
+html:root:root body .profile-button:hover { background: var(--control-bg-hover) !important; }
+@media (min-width: 761px) { html:root:root body .profile-button { min-width: 200px; } }
+html:root:root body .profile-avatar {
+  width: 28px; height: 28px; border-radius: 999px;
+  font-size: 12px; font-weight: 600;
+  background: var(--accent) !important; color: #FFFFFF !important; box-shadow: none !important;
+}
+html:root:root body .profile-avatar.large { width: 40px; height: 40px; border-radius: 999px; font-size: 15px; }
+html:root:root body .profile-copy strong { font-size: 13px; font-weight: 600; color: var(--text); }
+html:root:root body .profile-copy small { margin-top: 1px; font-size: 11px; color: var(--subtle) !important; }
+html:root:root body .profile-chevron { color: var(--subtle); font-size: 10px; }
+html:root:root body .profile-loading { border-radius: var(--radius); background: var(--control-bg); border-color: var(--border); color: var(--muted); font-size: 12px; font-weight: 500; }
+html:root:root body .profile-menu {
+  width: min(340px, 92vw);
+  padding: 16px;
+  border-radius: var(--radius-lg) !important;
+  background: var(--elevated) !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: var(--shadow-menu) !important;
+}
+html:root:root body .profile-menu-head strong { font-size: 14px; font-weight: 600; color: var(--text); }
+html:root:root body .profile-menu-head small { color: var(--muted); font-size: 12px; }
+html:root:root body .profile-detail-grid div { padding: 10px 12px; border-radius: var(--radius); background: var(--sunken); border: 1px solid var(--border); }
+html:root:root body .profile-detail-grid span { margin-bottom: 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--subtle); }
+html:root:root body .profile-detail-grid strong { font-size: 13px; font-weight: 600; color: var(--text); }
+html:root:root body .profile-note { font-size: 12px; line-height: 1.5; color: var(--muted); }
+html:root:root body .profile-warning { font-size: 12px; color: var(--danger); }
+html:root:root body .profile-menu .signout-btn {
+  min-height: 36px !important; padding: 6px 16px !important;
+  border-radius: var(--radius) !important;
+  background: transparent !important;
+  border: 1px solid var(--danger-fill) !important;
+  color: var(--danger) !important; -webkit-text-fill-color: var(--danger) !important;
+  font-size: 14px; font-weight: 600;
+}
+html:root:root body .profile-menu .signout-btn:hover { background: var(--danger-soft) !important; }
+html:root:root body .signin-btn,
+html:root:root body .locked-link {
+  min-height: 36px; border-radius: var(--radius); background: var(--accent); color: #FFFFFF;
+  font-size: 14px; font-weight: 600; box-shadow: none;
+}
+html:root:root body .signin-btn:hover,
+html:root:root body .locked-link:hover { background: var(--accent-hover) !important; }
+
+html:root:root body .notification-panel {
+  width: min(380px, calc(100vw - 24px));
+  border-radius: var(--radius-lg); background: var(--elevated); border: 1px solid var(--border); box-shadow: var(--shadow-menu);
+}
+html:root:root body .notification-panel-head { min-height: 56px; border-bottom: 1px solid var(--border); }
+html:root:root body .notification-panel-head strong { font-size: 14px; font-weight: 600; }
+html:root:root body .notification-panel-head button { color: var(--brand-text); font-weight: 600; }
+html:root:root body .notification-item { border-bottom: 1px solid var(--border); }
+html:root:root body .notification-item:hover { background: var(--item-hover); }
+html:root:root body .notification-item.unread { background: var(--accent-subtle); }
+html:root:root body .notification-item strong { font-size: 13px; font-weight: 600; }
+html:root:root body .notification-item > i { background: var(--info); }
+html:root:root body .notification-item.success > i { background: var(--success-fill); }
+html:root:root body .notification-item.warning > i { background: var(--warning-fill); }
+
+html:root:root body .locked-card {
+  border-radius: var(--radius-lg) !important;
+  background: var(--card) !important; color: var(--text) !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: var(--shadow-md) !important;
+}
+html:root:root body .locked-card h2 { font-size: 24px; letter-spacing: -0.015em; font-weight: 600; }
+html:root:root body .locked-card span { color: var(--brand-text) !important; -webkit-text-fill-color: var(--brand-text) !important; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+html:root:root body .locked-card p { color: var(--muted) !important; -webkit-text-fill-color: var(--muted) !important; }
+
+/* ---------------------------------------------------------------------------
+   5  PAGE TYPOGRAPHY
+   --------------------------------------------------------------------------- */
+html:root:root body :where(h1, h2, h3, h4, .section-page-title, .section-title-row h2, .hero-copy h1,
+  .run-intro-strip h1, .admin-hero h1) { letter-spacing: -0.015em !important; font-weight: 600 !important; }
+html:root:root body :is(.dashboard-page, .run-page, .results-page, .admin-page) :is(.hero-copy h1, .run-intro-strip h1, .admin-hero h1, .section-page-title, .section-page-title h1, .hero-panel h1) {
+  font-size: 24px !important; line-height: 32px !important;
+}
+html:root:root body :is(.chart-head h3, .section-title-row h2, .panel h2, .modal-head h2, .conversation-id-search-head h2, .compact-head h3, .progress-panel-head h3) {
+  font-size: 18px !important; line-height: 24px !important; margin-bottom: 4px;
+}
+/* Kickers / eyebrows: 11px semibold uppercase 0.06em tertiary. */
+html:root:root body :is(.eyebrow, .panel-eyebrow, .section-head span, .section-title-row span, .hero-badge,
+  .admin-section-indicator, .compact-head span, .run-intro-meta span, .label-with-help, .mini-label, .inline-label) {
+  font-size: 11px !important; font-weight: 600 !important; letter-spacing: 0.06em !important;
+  color: var(--subtle) !important; -webkit-text-fill-color: var(--subtle) !important;
+}
+html:root:root body :where(p, small, .muted, .soft-copy, .table-note, .modal-copy) { color: var(--muted); }
+html:root:root body a:not([class]) { color: var(--brand-text); }
+
+/* ---------------------------------------------------------------------------
+   6  CARDS, PANELS, KPI TILES
+   --------------------------------------------------------------------------- */
+html:root:root body :is(.panel, .surface-card, .stat-card, .current-view-card, .current-view-compact-card,
+  .leaderboard-panel, .weekly-panel, .fetched-queue-panel, .readiness-card, .readiness-card-shell,
+  .command-card, .completion-report-card, .progress-panel, .filters-panel, .table-panel, .api-card,
+  .profile-card, .session-card, .history-card, .permission-matrix-card, .role-table-card,
+  .supervisor-card, .supervisor-card-list, .dispute-review-card, .dispute-guidance-card, .activity-panel,
+  .activity-detail-card, .prompt-panel, .mini-card, .gate-panel, .import-panel, .chart-card, .mini-rank-card,
+  .conversation-id-search-panel, .team-engagement-panel, .overview-report-panel, .overview-report-card,
+  .snippet-card, .impact-card, .monitor-card, .log-panel, .behavior-card, .key-record, .insight-card,
+  .summary-tile, .dispute-panel) {
+  background: var(--card) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: none !important;
+  color: var(--text);
+}
+html:root:root body :is(.chart-card, .mini-rank-card, .behavior-card.interactive):hover { box-shadow: var(--shadow-sm) !important; }
+/* Filter / control bands read as surface rows, not nested boxes. */
+html:root:root body :is(.filter-panel, .filter-row, .filters-grid, .filters-top, .audit-filter-matrix,
+  .audit-command-grid, .audit-command-panel, .control-grid) {
+  background: var(--card) !important; border: 1px solid var(--border) !important; border-radius: var(--radius) !important; box-shadow: none !important;
+}
+html:root:root body :is(.filter-row, .filters-grid, .filters-top, .audit-filter-matrix, .audit-command-grid, .control-grid) {
+  background: transparent !important; border-color: transparent !important;
+}
+/* Nested rows inside cards use the sunken step. */
+html:root:root body :is(.bar-item, .compact-current-stats div, .current-view-stats div, .hero-metric-grid span,
+  .profile-detail-grid div, .summary-grid div, .conversation-preview-attr-row, .dispute-summary-grid div,
+  .progress-metrics-grid > div, .run-setup-strip div, .diagnostics-grid div, .filter-summary-grid div) {
+  background: var(--raised) !important; border: 1px solid var(--border) !important; border-radius: var(--radius) !important; box-shadow: none !important;
+}
+/* Hero strips: spec 4.18 surface wash, no gradients or glows. */
+html:root:root body :is(.hero-panel, .run-intro-strip, .run-setup-strip, .admin-hero, .hero, .insight-strip, .dashboard-welcome-strip) {
+  background: linear-gradient(165deg, var(--wash-start) 0, var(--card) 9rem) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: none !important;
+}
+html:root:root body :is(.hero-command-card, .hero-copy-card, .hero-side-card, .hero-quick-card, .hero-summary-card) {
+  background: var(--raised) !important; border: 1px solid var(--border) !important; border-radius: var(--radius) !important; box-shadow: none !important;
+}
+/* Remove glows, orbs and corner washes. */
+html:root:root body :is(.panel, .chart-card, .stat-card, .current-view-card, .hero-panel, .hero, .hero-copy-card,
+  .import-panel, .kpi-card, .dashboard-loader-card, .results-loading-card)::before,
+html:root:root body :is(.hero-panel, .hero, .import-panel, .kpi-card, .dashboard-loader-card, .results-loading-card, .run-summary-card)::after {
+  display: none !important;
+}
+/* Any card-like class is at least normalised to the 6px radius. */
+html:root:root body :is([class*="-card"], [class*="-panel"]) { border-radius: var(--radius); }
+html:root:root body .stat-card strong,
+html:root:root body .current-view-stats strong { font-size: 24px !important; line-height: 32px; font-weight: 600 !important; letter-spacing: -0.015em; color: var(--text) !important; }
+html:root:root body .stat-card span,
+html:root:root body .stat-card p { color: var(--muted) !important; }
+
+/* KPI row = short row of pastel tiles. Tone comes from the existing per-card
+   accent hue so health meaning is kept: red hues -> rose, green -> mint, blue -> sky. */
+html:root:root body .dashboard-page .kpi-card {
+  min-height: 124px !important;
+  padding: 20px !important;
+  gap: 16px;
+  border-radius: 16px !important;
+  background: var(--card) !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: none !important;
+  color: var(--text) !important;
+}
+html:root:root body .dashboard-page .kpi-card[style*="rgba(37,99,235"],
+html:root:root body .dashboard-page .kpi-card[style*="rgba(14,165,233"] { background: linear-gradient(var(--info-soft), var(--info-soft)), var(--card) !important; }
+html:root:root body .dashboard-page .kpi-card[style*="rgba(16,185,129"] { background: linear-gradient(var(--success-soft), var(--success-soft)), var(--card) !important; }
+html:root:root body .dashboard-page .kpi-card[style*="rgba(239,68,68"],
+html:root:root body .dashboard-page .kpi-card[style*="rgba(244,63,94"] { background: linear-gradient(var(--danger-soft), var(--danger-soft)), var(--card) !important; }
+html:root:root body .dashboard-page .kpi-card:hover { transform: none !important; border-color: var(--border-strong) !important; box-shadow: var(--shadow-sm) !important; }
+html:root:root body .dashboard-page .kpi-card span { font-size: 12px !important; font-weight: 600 !important; letter-spacing: 0.06em !important; color: var(--muted) !important; }
+html:root:root body .dashboard-page .kpi-card strong { font-size: 32px !important; line-height: 36px; font-weight: 600 !important; letter-spacing: -0.02em !important; color: var(--text) !important; -webkit-text-fill-color: var(--text) !important; }
+html:root:root body .dashboard-page .kpi-card small { font-size: 12px !important; font-weight: 500 !important; color: var(--muted) !important; }
+html:root:root body .dashboard-page .kpi-change { min-height: 0; padding: 2px 6px; border-radius: 3px; font-size: 11px !important; font-weight: 700 !important; }
+html:root:root body .dashboard-page .kpi-change.positive { color: var(--success) !important; background: transparent !important; border-color: transparent !important; }
+html:root:root body .dashboard-page .kpi-change.negative { color: var(--danger) !important; background: transparent !important; border-color: transparent !important; }
+html:root:root body .dashboard-page .kpi-change.neutral { color: var(--info) !important; background: transparent !important; border-color: transparent !important; }
+html:root:root body .dashboard-skeleton-card { border-radius: 16px; background: var(--raised); border: 1px solid var(--border); }
+html:root:root body .dashboard-page .hero-panel,
+html:root:root body .dashboard-page .panel { box-shadow: none !important; }
+
+/* ---------------------------------------------------------------------------
+   7  BUTTONS (6px, semibold, focus ring from section 1)
+   --------------------------------------------------------------------------- */
+html:root:root body :is(.card-action, .primary-btn, .fetch-main-btn, .run-main-btn, .small-btn.primary, button.primary-btn, .generate-btn) {
+  background: var(--accent) !important;
+  color: #FFFFFF !important; -webkit-text-fill-color: #FFFFFF !important;
+  border: 1px solid transparent !important;
+  border-radius: var(--radius) !important;
+  box-shadow: none !important;
+  font-weight: 600 !important;
+}
+html:root:root body :is(.card-action, .primary-btn, .fetch-main-btn, .run-main-btn, .small-btn.primary, button.primary-btn, .generate-btn):hover:not(:disabled) {
+  background: var(--accent-hover) !important; color: #FFFFFF !important;
+}
+html:root:root body :is(.primary-btn, .fetch-main-btn, .run-main-btn):active:not(:disabled) { background: var(--accent-active) !important; }
+html:root:root body :is(.secondary-btn, .ghost-btn, .light-btn, .light-action, .reset-btn, .small-btn, .import-btn,
+  .queue-action-btn, .mini-preview-btn, .mini-open-link, .mini-verdict-btn, .drill-btn, .clear-btn, .jump-top, .icon-btn,
+  .copy-btn, .mini-edit-btn, .close-btn) {
+  background: var(--control-bg) !important;
+  color: var(--text) !important; -webkit-text-fill-color: var(--text) !important;
+  border: 1px solid var(--border-strong) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: none !important;
+  font-weight: 600 !important;
+}
+html:root:root body :is(.secondary-btn, .ghost-btn, .light-btn, .light-action, .reset-btn, .small-btn, .import-btn,
+  .queue-action-btn, .mini-preview-btn, .mini-open-link, .mini-verdict-btn, .drill-btn, .clear-btn, .jump-top, .icon-btn,
+  .copy-btn, .mini-edit-btn, .close-btn):hover:not(:disabled) { background: var(--control-bg-hover) !important; }
+html:root:root body .ghost-btn { background: transparent !important; border-color: transparent !important; }
+html:root:root body .ghost-btn:hover:not(:disabled) { background: var(--control-bg-hover) !important; }
+/* Destructive outline / ghost */
+html:root:root body :is(.danger-btn, .mini-dispute-btn, .dispute-btn, .danger-soft-btn) {
+  background: transparent !important;
+  color: var(--danger) !important; -webkit-text-fill-color: var(--danger) !important;
+  border: 1px solid var(--danger-fill) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: none !important;
+  font-weight: 600 !important;
+}
+html:root:root body :is(.danger-btn, .mini-dispute-btn, .dispute-btn):hover:not(:disabled) { background: var(--danger-soft) !important; }
+html:root:root body :is(.dispute-action, .conversation-preview-actions .dispute-action) { border-radius: var(--radius); font-weight: 600; }
+html:root:root body :is(.dispute-action.active) { background: var(--selected-bg); color: var(--selected-fg); border-color: var(--selected-border); }
+html:root:root body :where(button, .primary-btn, .secondary-btn, .ghost-btn, .small-btn, .danger-btn, a.primary-btn):disabled {
+  opacity: 0.5 !important; cursor: not-allowed;
+}
+html:root:root body .text-link,
+html:root:root body .mini-link { color: var(--brand-text) !important; font-weight: 600; text-decoration: underline; }
+
+/* ---------------------------------------------------------------------------
+   8  INPUTS (40px / 6px, labels above)
+   --------------------------------------------------------------------------- */
+html:root:root body :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), select, textarea,
+  .search-field, .queue-search-field, .modal-search, .role-candidate-field, .supervisor-name-field, .api-key-form input, .textarea) {
+  background: var(--input-bg) !important;
+  color: var(--text) !important; -webkit-text-fill-color: var(--text) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: none !important;
+  font-size: 14px;
+}
+html:root:root body :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), select) { min-height: 40px; }
+html:root:root body :is(input, select, textarea):focus {
+  border-color: var(--accent) !important;
+  outline: 2px solid var(--focus-ring) !important; outline-offset: 2px !important;
+}
+html:root:root body :is(input, select, textarea):disabled {
+  color: var(--text-disabled) !important; -webkit-text-fill-color: var(--text-disabled) !important; opacity: 1 !important; cursor: not-allowed;
+}
+html:root:root body ::placeholder { color: var(--subtle) !important; -webkit-text-fill-color: var(--subtle) !important; opacity: 1; font-size: 14px; }
+html:root:root body input:-webkit-autofill,
+html:root:root body input:-webkit-autofill:hover,
+html:root:root body input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px var(--surface) inset !important;
+  -webkit-text-fill-color: var(--text) !important;
+  caret-color: var(--text);
+}
+html:root:root body :is(label, .field-block label) { font-size: 12px; font-weight: 500; }
+html:root:root body :is(.date-picker-button, .multi-button, .run-date-button, .run-multi-pill-row, .rating-control,
+  .conversation-id-control, .results-date-button, .multi-filter, .admin-date-button, .cex-check) {
+  background: var(--control-bg) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--border-strong) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: none !important;
+}
+html:root:root body :is(.date-picker-button, .multi-button, .run-date-button, .results-date-button, .admin-date-button):hover { background: var(--control-bg-hover) !important; }
+html:root:root body :is(.multi-filter, .run-multi-filter, .conversation-id-control) { border-color: var(--border-strong); }
+
+/* ---------------------------------------------------------------------------
+   9  BADGES, CHIPS, STATUS (3px, compact 600+ weight)
+   --------------------------------------------------------------------------- */
+html:root:root body :is(.pill, .team-chip, .team-pill, .state-pill, .status, .queue-status-pill, .modal-badge,
+  .import-pill, .chip, .access-badge, .tone, .hero-badge) {
+  background: var(--raised) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 3px !important;
+  box-shadow: none !important;
+  font-weight: 600 !important;
+  letter-spacing: 0;
+}
+html:root:root body .count-pill { background: var(--raised) !important; color: var(--text) !important; border: 1px solid var(--border) !important; border-radius: 999px !important; box-shadow: none !important; }
+html:root:root body :is(.pill.success, .tone.success, .status.active, .status.success, .chip.success, .access-badge.success,
+  .queue-status-pill.success, .impact-pill.success) {
+  background: var(--success-soft) !important; color: var(--success) !important; border-color: color-mix(in srgb, var(--success-fill) 30%, transparent) !important;
+}
+html:root:root body :is(.pill.warning, .tone.warning, .status.inactive, .status.warning, .status.pending, .chip.warning,
+  .queue-status-pill.warning, .modal-badge.warning, .impact-pill.warning) {
+  background: var(--warning-soft) !important; color: var(--warning) !important; border-color: color-mix(in srgb, var(--warning-fill) 35%, transparent) !important;
+}
+html:root:root body :is(.pill.danger, .tone.danger, .status.failed, .access-badge.danger, .modal-badge.danger, .queue-status-pill.danger) {
+  background: var(--danger-soft) !important; color: var(--danger) !important; border-color: color-mix(in srgb, var(--danger-fill) 30%, transparent) !important;
+}
+html:root:root body :is(.tone.notice, .chip.notice, .status.neutral, .impact-pill.notice) {
+  background: var(--info-soft) !important; color: var(--info) !important; border-color: color-mix(in srgb, var(--info-fill) 30%, transparent) !important;
+}
+html:root:root body :is(.pill.neutral, .tone.neutral) { background: var(--raised) !important; color: var(--muted) !important; }
+html:root:root body :is(.toggle-chip.on, .member-option.selected) {
+  background: var(--selected-bg) !important; color: var(--selected-fg) !important; border-color: var(--selected-border) !important;
+}
+html:root:root body .live-status-dot { border-radius: 999px; }
+
+/* ---------------------------------------------------------------------------
+   10  TABS and segmented controls (selected chrome, section 3.6)
+   --------------------------------------------------------------------------- */
+html:root:root body :is(.date-popover-tabs, .admin-date-popover-tabs, .results-date-popover-tabs, .range-field-tabs) {
+  background: var(--sunken); border: 1px solid var(--border) !important; border-radius: var(--radius); gap: 4px;
+}
+html:root:root body :is(.date-popover-tabs div, .admin-date-popover-tabs div, .results-date-popover-tabs div, .range-field-tabs button) {
+  background: transparent !important; color: var(--muted) !important; border: 1px solid transparent !important; border-radius: var(--radius-sm) !important; font-weight: 500;
+}
+html:root:root body :is(.date-popover-tabs div:hover, .admin-date-popover-tabs div:hover, .range-field-tabs button:hover) { color: var(--text) !important; background: var(--item-hover) !important; }
+html:root:root body :is(.date-popover-tabs div.active, .admin-date-popover-tabs div.active, .results-date-popover-tabs div.active, .range-field-tabs button.active) {
+  background: var(--selected-bg) !important; color: var(--selected-fg) !important; border-color: var(--selected-border) !important;
+}
+html:root:root body .switch.on { background: var(--accent) !important; border-color: var(--accent) !important; }
+
+/* ---------------------------------------------------------------------------
+   11  TABLES
+   --------------------------------------------------------------------------- */
+html:root:root body :is(.table-wrap, .leaderboard-table-wrap, .weekly-table-wrap, .queue-table-wrap, .table-shell,
+  .permission-matrix-scroll, .activity-table-shell, .explorer-table-wrap, .agent-table-wrap) {
+  background: var(--card) !important; border: 1px solid var(--border) !important; border-radius: var(--radius) !important; box-shadow: none !important;
+}
+html:root:root body .modal-table-wrap { background: var(--card) !important; border-radius: 0 0 var(--radius-lg) var(--radius-lg) !important; box-shadow: none !important; }
+html:root:root body th {
+  background: var(--sunken) !important;
+  color: var(--subtle) !important; -webkit-text-fill-color: var(--subtle) !important;
+  font-size: 11px !important; font-weight: 600 !important; letter-spacing: 0.06em !important;
+  border-bottom: 1px solid var(--border) !important;
+}
+html:root:root body td { color: var(--text); border-bottom: 1px solid var(--border) !important; }
+html:root:root body tr:hover td:not(.sticky-col) { background: var(--item-hover) !important; }
+html:root:root body .sticky-col,
+html:root:root body td.sticky-col { background: var(--card) !important; }
+html:root:root body td a { color: var(--brand-text); }
+html:root:root body :is(td.good) { color: var(--success) !important; }
+html:root:root body :is(td.bad) { color: var(--danger) !important; }
+html:root:root body .metric-cell { border-radius: var(--radius-sm); }
+html:root:root body .metric-cell.has-data { background: var(--accent-subtle) !important; color: var(--text) !important; border-color: var(--border) !important; }
+
+/* ---------------------------------------------------------------------------
+   12  MODALS, DRAWERS, BACKDROPS (dialogs 10px, drawers square outer corners)
+   --------------------------------------------------------------------------- */
+html:root:root body :is(.conversation-preview-backdrop, .modal-backdrop, .safety-backdrop, .dispute-modal-backdrop) {
+  background: var(--scrim) !important; backdrop-filter: blur(2px) !important;
+}
+html:root:root body :is(.drill-modal, .dispute-modal, .conversation-preview-modal, .duplicate-modal, .import-modal,
+  .safety-modal, .conversation-modal) {
+  background: var(--card) !important; color: var(--text) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-lg) !important;
+  box-shadow: var(--shadow-md) !important;
+}
+html:root:root body :is(.dispute-modal, .duplicate-modal, .safety-modal) { padding: 24px; }
+html:root:root body :is(.modal-head, .conversation-preview-head) { background: transparent !important; border-bottom: 1px solid var(--border) !important; }
+html:root:root body .conversation-preview-body { background: transparent !important; }
+html:root:root body :is(.modal-filter-block, .modal-content-split, .modal-shell-top) { background: var(--card) !important; border-color: var(--border) !important; border-radius: 0 !important; }
+html:root:root body :is(.conversation-preview-sidebar, .conversation-preview-compact-section, .conversation-preview-verdict,
+  .conversation-preview-result-card, .conversation-preview-dispute-panel, .drill-dispute-panel) {
+  background: var(--raised) !important; border: 1px solid var(--border) !important; border-radius: var(--radius) !important; box-shadow: none !important;
+}
+html:root:root body .conversation-message { border-radius: var(--radius-md) !important; }
+html:root:root body .conversation-message.client { background: var(--raised) !important; }
+html:root:root body .conversation-message.agent { background: var(--accent-subtle) !important; }
+html:root:root body :is(.dispute-panel-drawer) { border-radius: 0 !important; box-shadow: var(--shadow-md); }
+html:root:root body .dispute-panel-drawer { background: var(--card) !important; border-color: var(--border) !important; }
+html:root:root body .close-btn { width: 32px; height: 32px; }
+
+/* ---------------------------------------------------------------------------
+   13  TOOLTIPS, POPOVERS, DROPDOWN MENUS
+   --------------------------------------------------------------------------- */
+html:root:root body :is(.info-tip, .info-tip-mark, .help-icon, .hint-icon) {
+  background: var(--info-soft) !important;
+  color: var(--info) !important; -webkit-text-fill-color: var(--info) !important;
+  border: 1px solid color-mix(in srgb, var(--info-fill) 35%, transparent) !important;
+  box-shadow: none !important;
+}
+html:root:root body :is(.info-tip-bubble, .info-tip-bubble-floating, .help-tip-popover, .chart-hover-card, .donut-hover-card,
+  .bar-hover-card, .member-more-popover, .role-hover-guide span em) {
+  background: var(--elevated) !important;
+  color: var(--text) !important; -webkit-text-fill-color: var(--text) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-md) !important;
+  box-shadow: var(--shadow-menu) !important;
+  font-weight: 500 !important;
+}
+html:root:root body :is(.chart-hover-card strong, .donut-hover-card strong) { color: var(--text) !important; font-size: 13px; font-weight: 600; }
+html:root:root body :is(.chart-hover-card small, .donut-hover-card small) { color: var(--muted) !important; font-size: 12px; font-weight: 500; }
+html:root:root body :is(.date-picker-popover, .multi-menu, .run-date-popover, .run-multi-menu, .results-date-popover,
+  .admin-date-popover, .preset-menu) {
+  background: var(--elevated) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: var(--shadow-menu) !important;
+  color: var(--text) !important;
+}
+html:root:root body :is(.date-picker-popover, .multi-menu)::before { display: none !important; }
+html:root:root body :is(.date-preset-list, .date-preset-column, .admin-date-preset-column, .custom-range-panel, .premium-calendar-panel, .calendar-months-grid) {
+  background: var(--raised) !important; border-color: var(--border) !important;
+}
+html:root:root body .premium-calendar-panel { background: transparent !important; }
+html:root:root body :is(.multi-option, .run-multi-option, .run-multi-options button, .date-preset-list button,
+  .preset-menu button, .member-option-list button, .role-candidate-option) {
+  min-height: 36px; border-radius: var(--radius-sm) !important; color: var(--text) !important; font-weight: 400; font-size: 14px;
+}
+html:root:root body :is(.multi-option, .run-multi-option, .run-multi-options button, .date-preset-list button, .preset-menu button,
+  .member-option-list button):hover { background: var(--item-hover) !important; }
+html:root:root body :is(.multi-option.active, .run-multi-option.active, .date-preset-list button.active) {
+  background: var(--selected-bg) !important; color: var(--selected-fg) !important; border-color: var(--selected-border) !important;
+}
+html:root:root body :is(.calendar-day, .results-calendar-day, .admin-calendar-day) { border-radius: var(--radius-sm); }
+html:root:root body :is(.calendar-day, .results-calendar-day, .admin-calendar-day):hover:not(.range-start):not(.range-end) { background: var(--accent-subtle) !important; }
+html:root:root body :is(.calendar-day.selected, .calendar-day.range-start, .calendar-day.range-end,
+  .results-calendar-day.range-start, .results-calendar-day.range-end, .admin-calendar-day.range-start, .admin-calendar-day.range-end) {
+  background: var(--accent) !important; color: #FFFFFF !important; -webkit-text-fill-color: #FFFFFF !important; border-color: var(--accent) !important;
+}
+html:root:root body :is(.calendar-day.in-range, .results-calendar-day.in-range, .admin-calendar-day.in-range) { background: var(--accent-subtle) !important; }
+
+/* ---------------------------------------------------------------------------
+   14  ALERTS AND MESSAGES (10px, one border, no left bar)
+   --------------------------------------------------------------------------- */
+html:root:root body :is(.message, .report-message, .modal-status, .error-box, .error-detail-box, .success-box,
+  .warning-card, .notice, .notice-card, .danger-card, .success-card, .soft-danger, .soft-success, .soft-warning,
+  .soft-info, .conversation-id-missing, .verdict-box.error, .login-warning) {
+  border-radius: var(--radius-lg) !important;
+  box-shadow: none !important;
+  border: 1px solid var(--border) !important;
+}
+html:root:root body :is(.message.error, .report-message.error, .modal-status.error, .error-box, .error-detail-box, .danger-card, .soft-danger, .verdict-box.error, .login-warning) {
+  background: var(--alert-error) !important; border-color: color-mix(in srgb, var(--danger-fill) 30%, transparent) !important; color: var(--text) !important;
+}
+html:root:root body :is(.message.warning, .warning-card, .soft-warning, .conversation-id-missing) {
+  background: var(--alert-warning) !important; border-color: color-mix(in srgb, var(--warning-fill) 35%, transparent) !important; color: var(--text) !important;
+}
+html:root:root body :is(.message.success, .report-message.success, .modal-status.success, .success-box, .success-card, .soft-success) {
+  background: var(--alert-success) !important; border-color: color-mix(in srgb, var(--success-fill) 30%, transparent) !important; color: var(--text) !important;
+}
+html:root:root body :is(.notice, .notice-card, .soft-info) {
+  background: var(--alert-info) !important; border-color: color-mix(in srgb, var(--info-fill) 30%, transparent) !important; color: var(--text) !important;
+}
+html:root:root body :is(.message.subtle, .empty-box, .empty-state) { background: var(--raised) !important; border-color: var(--border) !important; border-radius: var(--radius) !important; }
+html:root:root body :is(.error-detail-box strong, .login-warning) { color: var(--danger) !important; -webkit-text-fill-color: var(--danger) !important; }
+html:root:root body .login-warning { font-size: 14px; }
+html:root:root body :is(.success-text, .success, .api-active-check, .owner-lock) { color: var(--success) !important; -webkit-text-fill-color: var(--success) !important; }
+html:root:root body :is(.danger-text, .danger-soft) { color: var(--danger) !important; -webkit-text-fill-color: var(--danger) !important; }
+
+/* ---------------------------------------------------------------------------
+   15  PROGRESS (sunken track, only the fill is coloured)
+   --------------------------------------------------------------------------- */
+html:root:root body :is(.bar-track, .progress-meter-shell, .progress-shell, .dashboard-loader-bar, .results-loading-bar,
+  .progress-bar, .generation-progress-track, .launch-progress) {
+  background: var(--sunken) !important; border-radius: 999px !important; overflow: hidden;
+}
+html:root:root body .bar-track { height: 6px; }
+html:root:root body :is(.progress-meter-fill, .progress-bar i, .progress-shell i, .import-percent i, .launch-progress i,
+  .results-loading-bar b, .dashboard-loader-bar i, .generation-progress-track i) {
+  background: var(--progress-fill) !important; border-radius: 999px !important; box-shadow: none !important;
+}
+
+/* ---------------------------------------------------------------------------
+   16  CHARTS
+   --------------------------------------------------------------------------- */
+html:root:root body .donut,
+html:root:root body .donut-base-ring { box-shadow: none !important; }
+html:root:root body .donut-hole { background: var(--card) !important; border: 1px solid var(--border) !important; color: var(--text) !important; }
+html:root:root body .donut-legend button { background: var(--raised) !important; border: 1px solid var(--border) !important; border-radius: var(--radius) !important; }
+html:root:root body :is(.bar-item, .donut-legend button):hover { background: var(--item-hover) !important; transform: none !important; }
+html:root:root body .donut-base-ring { stroke: var(--sunken) !important; }
+
+/* ---------------------------------------------------------------------------
+   17  LOGIN SCREEN (editorial split: rail panel + sign-in panel)
+   --------------------------------------------------------------------------- */
+html:root:root body .auth-stage {
+  background: var(--canvas) !important; color: var(--text) !important;
+}
+html:root:root body .auth-stage .login-card {
+  width: min(960px, calc(100vw - 32px));
+  background: var(--auth-panel) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-lg) !important;
+  box-shadow: var(--shadow-md) !important;
+  backdrop-filter: none;
+}
+html:root:root body .auth-stage .login-brand {
+  background: var(--rail-gradient) !important;
+  border: 0 !important; border-right: 0 !important; border-radius: 0 !important;
+  color: #FFFFFF;
+}
+html:root:root body .auth-stage .login-brand p { color: rgba(255, 255, 255, 0.82) !important; -webkit-text-fill-color: rgba(255, 255, 255, 0.82) !important; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; }
+html:root:root body .auth-stage .login-brand h1 { color: #FFFFFF !important; -webkit-text-fill-color: #FFFFFF !important; font-size: 36px !important; line-height: 40px; font-weight: 600; letter-spacing: -0.02em; }
+html:root:root body .auth-stage .login-brand span { color: rgba(255, 255, 255, 0.82) !important; -webkit-text-fill-color: rgba(255, 255, 255, 0.82) !important; font-size: 15px; line-height: 1.6; }
+html:root:root body .auth-stage .login-brand .platform-logo {
+  background: rgba(255, 255, 255, 0.14) !important; border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  color: #FFFFFF; box-shadow: none !important; border-radius: 12px !important;
+}
+html:root:root body .auth-stage .login-brand .platform-logo::after { display: none !important; }
+html:root:root body .auth-stage .login-brand .platform-logo svg path { fill: #FFFFFF !important; }
+html:root:root body .auth-stage .login-copy {
+  background: var(--auth-panel) !important; border: 0 !important; border-radius: 0 !important;
+}
+html:root:root body .auth-stage .login-copy > span { color: var(--subtle) !important; -webkit-text-fill-color: var(--subtle) !important; font-size: 12px !important; font-weight: 600; letter-spacing: 0.06em; }
+html:root:root body .auth-stage .login-copy h2 { color: var(--text) !important; -webkit-text-fill-color: var(--text) !important; font-size: 24px !important; line-height: 32px; font-weight: 600; letter-spacing: -0.015em; }
+html:root:root body .auth-stage .login-copy p { font-size: 14px; line-height: 1.6; color: var(--muted) !important; -webkit-text-fill-color: var(--muted) !important; }
+html:root:root body .auth-stage .login-copy small { color: var(--subtle) !important; -webkit-text-fill-color: var(--subtle) !important; font-size: 12px; }
+/* Pill CTAs (spec 4.1 marketing family) */
+html:root:root body .auth-stage .login-google-btn {
+  min-height: 52px; border-radius: 9999px !important;
+  background: var(--pill-secondary-bg) !important;
+  color: var(--pill-secondary-text) !important; -webkit-text-fill-color: var(--pill-secondary-text) !important;
+  border: 1px solid var(--pill-secondary-border) !important;
+  box-shadow: none !important;
+  font-size: 15px !important; font-weight: 600 !important; letter-spacing: 0 !important;
+}
+html:root:root body .auth-stage .login-google-btn:hover { background: var(--pill-secondary-bg) !important; filter: brightness(0.96); border-color: var(--border-strong) !important; }
+html:root:root body .auth-stage .owner-login-toggle { color: var(--brand-text) !important; -webkit-text-fill-color: var(--brand-text) !important; font-weight: 600; text-decoration: underline; }
+html:root:root body .auth-stage .owner-login-option { border-top: 1px solid var(--border) !important; }
+html:root:root body .auth-stage .owner-login-form input {
+  min-height: 40px; border-radius: var(--radius); font-size: 14px; background: var(--input-bg) !important; border: 1px solid var(--border) !important;
+}
+html:root:root body .auth-stage .owner-login-form label { font-size: 12px; font-weight: 500; color: var(--text); }
+html:root:root body .auth-stage .owner-login-form button {
+  min-height: 48px; border-radius: 9999px; background: var(--pill-primary); color: #FFFFFF; font-size: 15px; font-weight: 600;
+}
+html:root:root body .auth-stage .owner-login-form button:hover:not(:disabled) { background: var(--pill-primary-hover); }
+html:root:root body .auth-stage .owner-login-form button:active:not(:disabled) { background: var(--pill-primary-active); }
+
+/* ---------------------------------------------------------------------------
+   18  LAUNCH AND LOADING SCREENS
+   --------------------------------------------------------------------------- */
+html:root:root body .auth-stage .launch-card {
+  background: var(--auth-panel) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-lg) !important;
+  box-shadow: var(--shadow-md) !important;
+  backdrop-filter: none;
+  padding: 40px !important;
+  gap: 12px;
+}
+html:root:root body .launch-brand-visual { position: relative; width: 64px; height: 64px; margin: 0 auto 12px; }
+html:root:root body .launch-brand-visual .platform-logo,
+html:root:root body .platform-logo.launch-logo {
+  width: 64px !important; height: 64px !important;
+  border-radius: 12px !important;
+  background: var(--rail-gradient) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: none !important;
+  color: #FFFFFF;
+}
+html:root:root body .platform-logo.launch-logo svg { width: 30px; height: 30px; }
+html:root:root body .platform-logo.launch-logo svg path { fill: #FFFFFF !important; }
+html:root:root body .launch-logo-ring {
+  position: absolute; inset: -7px; display: block;
+  border-radius: 16px; border: 2px solid var(--border); border-top-color: var(--accent);
+  animation: dsSpin 1.2s linear infinite; pointer-events: none;
+}
+html:root:root body .auth-stage .launch-card h1 {
+  margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em;
+  color: var(--text) !important; -webkit-text-fill-color: var(--text) !important;
+}
+html:root:root body .auth-stage .launch-card span { font-size: 14px; line-height: 20px; color: var(--muted) !important; -webkit-text-fill-color: var(--muted) !important; }
+html:root:root body .launch-progress { height: 5px !important; }
+html:root:root body .app-shell-loading { background: var(--canvas); color: var(--muted); font-family: var(--font-sans); font-weight: 500; }
+/* Page-level loaders */
+html:root:root body :is(.dashboard-loader-card, .results-loading-card, .auth-shell-card, .dashboard-load-failure) {
+  background: var(--card) !important; border: 1px solid var(--border) !important; border-radius: var(--radius-lg) !important; box-shadow: none !important; color: var(--text) !important;
+}
+html:root:root body :is(.dashboard-loader-logo, .results-loader-visual, .resting-icon-wrap) {
+  background: var(--rail-gradient) !important; border: 1px solid rgba(255, 255, 255, 0.16) !important; border-radius: 12px !important; box-shadow: none !important; color: #FFFFFF;
+}
+html:root:root body :is(.dashboard-loading-stage, .results-loading-page) { background: var(--canvas) !important; }
+html:root:root body :is(.dashboard-loader-card, .results-loading-card, .dashboard-load-failure) h1 { font-weight: 600; letter-spacing: -0.015em; }
+html:root:root body .dashboard-load-failure button { border-radius: var(--radius); background: var(--accent); font-weight: 600; }
+html:root:root body .dashboard-load-failure p { color: var(--subtle) !important; letter-spacing: 0.06em; font-weight: 600; }
+html:root:root body .results-loading-steps i { border-radius: 3px; background: var(--raised) !important; border: 1px solid var(--border) !important; color: var(--muted) !important; -webkit-text-fill-color: var(--muted) !important; }
+
+/* ---------------------------------------------------------------------------
+   19  RESPONSIVE: tablet / mobile shell (no island, drawer rail)
+   --------------------------------------------------------------------------- */
+@media (max-width: 1100px) {
+  html:root:root body .app-shell,
+  html:root:root body .shell-frame { background: var(--canvas) !important; }
+  html:root:root body .content-shell {
+    margin: 0; min-height: 100vh;
+    border: 0; border-radius: 0; box-shadow: none;
+  }
+  html:root:root body .topbar { top: 0; border-radius: 0; }
+  html:root:root body .topbar::before { display: none; }
+  html:root:root body .mobile-sidebar { z-index: 999 !important; }
+  /* Drawer open state must beat the later 900px transform rule. */
+  html:root:root body .mobile-sidebar.mobile-sidebar-open { transform: translateX(0) !important; }
+  /* Show the dimmed scrim while the drawer is open (overlay only renders when open). */
+  html:root:root body .mobile-nav-overlay:not([style]) { display: block; background: var(--scrim) !important; backdrop-filter: none !important; }
+}
+@media (max-width: 900px) {
+  html:root:root body .auth-stage .login-card { grid-template-columns: 1fr !important; }
+  html:root:root body .auth-stage .login-brand { min-height: auto !important; padding: 28px !important; }
+  html:root:root body .auth-stage .login-copy { padding: 28px !important; }
+  html:root:root body .auth-stage .login-brand h1 { font-size: 28px !important; line-height: 32px; }
+}
+@media (max-width: 420px) {
+  html:root:root body .topbar { padding: 8px 12px; }
+}

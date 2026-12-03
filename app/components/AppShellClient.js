@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
+import { isSessionExpired, SESSION_EXPIRED_MESSAGE } from "../../lib/sessionPolicy";
 
 const MASTER_ADMIN_EMAIL = String(process.env.NEXT_PUBLIC_PLATFORM_OWNER_EMAIL || "").trim().toLowerCase();
 const SESSION_TIMEOUT_MS = 8000;
@@ -52,6 +53,7 @@ const ADMIN_NAV_GROUPS = [
     items: [
       { key: "api-vault", label: "API Vault", icon: "key", permission: "admin_api_vault" },
       { key: "activity-logs", label: "Activity Logs", icon: "clock", permission: "admin_activity_logs" },
+      { key: "developer-keys", label: "Developer Keys", icon: "key", permission: "admin_api_vault", ownerOnly: true },
       { key: "owner-password", label: "Owner Password", icon: "key", permission: "admin_api_vault", ownerOnly: true },
     ],
   },
@@ -155,6 +157,42 @@ function getAdminNavItems(profile, session) {
       item.ownerOnly ? isPlatformOwner(profile, session) : hasPermission(profile, session, item.permission)
     ),
   })).filter((group) => group.items.length > 0);
+}
+
+// The last verified profile is kept for the life of the tab so a reload shows
+// the app immediately; the server check still runs every time and replaces it.
+function readCachedProfile(userId) {
+  try {
+    const saved = JSON.parse(window.sessionStorage.getItem(`platform-profile-cache:${userId}`) || "null");
+    if (!saved?.profile || Date.now() - Number(saved.savedAt || 0) > 6 * 3600000) return null;
+    return saved.profile;
+  } catch (_error) {
+    return null;
+  }
+}
+
+function writeCachedProfile(userId, profile) {
+  try {
+    if (profile) window.sessionStorage.setItem(`platform-profile-cache:${userId}`, JSON.stringify({ savedAt: Date.now(), profile }));
+    else window.sessionStorage.removeItem(`platform-profile-cache:${userId}`);
+  } catch (_error) {
+    // Storage may be blocked; the app simply waits for the server check.
+  }
+}
+
+// Result data kept on this device for fast loading is removed whenever the
+// user signs out or the daily session ends.
+function clearLocalDataCaches() {
+  try {
+    for (const key of Object.keys(window.localStorage)) {
+      if (key.startsWith("cx-insights-dashboard-cache") || key.startsWith("cx-insights-results-cache") || key.startsWith("platform-profile-cache")) window.localStorage.removeItem(key);
+    }
+    for (const key of Object.keys(window.sessionStorage)) {
+      if (key.startsWith("platform-profile-cache")) window.sessionStorage.removeItem(key);
+    }
+  } catch (_error) {
+    // Storage may be blocked; nothing else depends on it.
+  }
 }
 
 function withTimeout(promise, label, timeoutMs = SESSION_TIMEOUT_MS) {
@@ -661,6 +699,7 @@ function AppShellClientInner({ children }) {
   const [authLoading, setAuthLoading] = useState(true);
   const [profileOpen, setProfileOpen] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
+  const [sessionNotice, setSessionNotice] = useState("");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [isDarkTheme, setIsDarkTheme] = useState(true);
   const [notifications, setNotifications] = useState([]);
@@ -869,10 +908,27 @@ function AppShellClientInner({ children }) {
       return;
     }
 
+    const cachedProfile = readCachedProfile(nextSession.user.id);
+    if (cachedProfile) {
+      setProfile(cachedProfile);
+      setAuthMessage("");
+      setAuthLoading(false);
+      loadProfile(nextSession)
+        .then((result) => {
+          if (runId !== authRunIdRef.current) return;
+          writeCachedProfile(nextSession.user.id, result.profile);
+          setProfile(result.profile);
+          setAuthMessage(result.message);
+        })
+        .catch(() => null);
+      return;
+    }
+
     const result = await loadProfile(nextSession);
 
     if (runId !== authRunIdRef.current) return;
 
+    writeCachedProfile(nextSession.user.id, result.profile);
     setProfile(result.profile);
     setAuthMessage(result.message);
     setAuthLoading(false);
@@ -899,6 +955,15 @@ function AppShellClientInner({ children }) {
 
         if (!active) return;
 
+        // Daily sign-in: a stored session older than the allowed age is ended
+        // before the app renders, so nobody lands in a stale session.
+        if (currentSession?.access_token && isSessionExpired(currentSession.access_token, currentSession.user?.last_sign_in_at)) {
+          setSessionNotice(SESSION_EXPIRED_MESSAGE);
+          await supabase.auth.signOut({ scope: "local" }).catch(() => null);
+          await completeSessionCheck(null, runId);
+          return;
+        }
+
         await completeSessionCheck(currentSession || null, runId);
       } catch (error) {
         if (!active || runId !== authRunIdRef.current) return;
@@ -920,6 +985,8 @@ function AppShellClientInner({ children }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, newSession) => {
       if (!active) return;
+
+      if (event === "SIGNED_OUT") clearLocalDataCaches();
 
       const isSameSignedInUser =
         event === "SIGNED_IN" &&
@@ -988,6 +1055,29 @@ function AppShellClientInner({ children }) {
       subscription.unsubscribe();
     };
   }, []);
+
+  // While signed in, re-check the daily limit every minute and whenever the
+  // tab becomes visible again (laptops that slept overnight, long-open tabs).
+  useEffect(() => {
+    if (!session?.access_token) return undefined;
+    setSessionNotice("");
+    const token = session.access_token;
+    const lastSignInAt = session.user?.last_sign_in_at;
+    function enforceDailySignIn() {
+      if (!isSessionExpired(token, lastSignInAt)) return;
+      setSessionNotice(SESSION_EXPIRED_MESSAGE);
+      supabase.auth.signOut({ scope: "local" }).catch(() => null);
+    }
+    enforceDailySignIn();
+    const intervalId = window.setInterval(enforceDailySignIn, 60 * 1000);
+    document.addEventListener("visibilitychange", enforceDailySignIn);
+    window.addEventListener("focus", enforceDailySignIn);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", enforceDailySignIn);
+      window.removeEventListener("focus", enforceDailySignIn);
+    };
+  }, [session?.access_token, session?.user?.last_sign_in_at]);
 
   useEffect(() => {
     function handleOutsideClick(event) {
@@ -1091,12 +1181,12 @@ function AppShellClientInner({ children }) {
       if (returnUrl.searchParams.get("explicitSignIn") !== pending.id || returnUrl.searchParams.has("error")) return;
       if (recordedSignInRef.current === pending.id) return;
       recordedSignInRef.current = pending.id;
-      postClientActivity(session, { action_type: "session_started", page: pathname || "/", metadata: { method: "google_oauth", sign_in_intent_id: pending.id } }).then((saved) => {
-        if (!saved) { recordedSignInRef.current = ""; return; }
-        window.sessionStorage.removeItem("platform-explicit-oauth-sign-in");
-        returnUrl.searchParams.delete("explicitSignIn");
-        window.history.replaceState({}, "", `${returnUrl.pathname}${returnUrl.search}${returnUrl.hash}`);
-      });
+      // The sign-in itself is recorded by the server from the verified
+      // authentication time (see /api/auth/profile), so it cannot be missed or
+      // duplicated by this page. Only tidy the return URL here.
+      window.sessionStorage.removeItem("platform-explicit-oauth-sign-in");
+      returnUrl.searchParams.delete("explicitSignIn");
+      window.history.replaceState({}, "", `${returnUrl.pathname}${returnUrl.search}${returnUrl.hash}`);
     } catch (_error) {
       // A blocked session store cannot affect authentication.
     }
@@ -1136,7 +1226,7 @@ function AppShellClientInner({ children }) {
         setAuthMessage("The owner sign-in could not be completed. Check the password and try again.");
         return;
       }
-      await postClientActivity(data.session, { action_type: "session_started", page: pathname || "/", metadata: { method: "owner_password" } });
+      // Sign-in is recorded server-side from the verified authentication time.
     } catch (_error) {
       setAuthMessage("The owner sign-in could not be completed. Please try again.");
     }
@@ -1144,15 +1234,17 @@ function AppShellClientInner({ children }) {
 
   async function handleLogout() {
     const signedOutSession = session;
+    // Record the sign-out first: once the session is revoked the token is no
+    // longer accepted, so a log sent afterwards would be rejected.
+    await postClientActivity(signedOutSession, {
+      action_type: "session_ended",
+      page: pathname || "/",
+    });
     const { error } = await supabase.auth.signOut();
     if (error) {
       setAuthMessage(error.message || "Could not sign out. Please try again.");
       return;
     }
-    await postClientActivity(signedOutSession, {
-      action_type: "session_ended",
-      page: pathname || "/",
-    });
     setSession(null);
     setProfile(null);
     setProfileOpen(false);
@@ -1169,7 +1261,7 @@ function AppShellClientInner({ children }) {
   }
 
   if (!session?.user) {
-    return <LoginScreen authMessage={authMessage} onGoogleLogin={handleGoogleLogin} onOwnerPasswordLogin={handleOwnerPasswordLogin} />;
+    return <LoginScreen authMessage={authMessage || sessionNotice}onGoogleLogin={handleGoogleLogin} onOwnerPasswordLogin={handleOwnerPasswordLogin} />;
   }
 
   const SidebarContent = (
