@@ -31,7 +31,8 @@ export async function POST(request) {
     const requestedSource = text(body.source_page);
     const sourcePage = requestedSource === "/" || requestedSource === "/results" ? requestedSource : null;
     if (!ALLOWED_EVENTS.has(eventType)) return json({ ok: false, error: "Unsupported engagement event." }, { status: 400 });
-    if (eventType === "conversation_preview_loaded" && !sourcePage) return json({ ok: false, error: "A verified source page is required for a result open." }, { status: 400 });
+    const isOpenEvent = eventType === "conversation_preview_loaded" || eventType === "result_opened";
+    if (isOpenEvent && !sourcePage) return json({ ok: false, error: "A verified source page is required for a result open." }, { status: 400 });
     if (!resultId) return json({ ok: false, error: "A saved result ID is required." }, { status: 400 });
 
     const { data: result, error: resultError } = await auth.adminClient
@@ -52,7 +53,23 @@ export async function POST(request) {
     const resolvedConversationId = conversationId || text(result.conversation_id) || null;
     const dedupeKey = null;
 
-    const { error: eventError } = await auth.adminClient.from("agent_engagement_events").insert({
+    // The same agent opening the same result twice within 30 seconds is one open
+    // (modal re-render, retry button, double click), not two.
+    let duplicateOpen = false;
+    if (isOpenEvent) {
+      const since = new Date(Date.now() - 30000).toISOString();
+      const { data: recent } = await auth.adminClient
+        .from("agent_engagement_events")
+        .select("id")
+        .eq("actor_email", auth.email)
+        .eq("result_id", resultId)
+        .in("event_type", ["conversation_preview_loaded", "result_opened"])
+        .gte("occurred_at", since)
+        .limit(1);
+      duplicateOpen = Array.isArray(recent) && recent.length > 0;
+    }
+
+    const { error: eventError } = duplicateOpen ? { error: null } : await auth.adminClient.from("agent_engagement_events").insert({
       actor_user_id: auth.user.id,
       actor_email: auth.email,
       event_type: eventType,
@@ -74,7 +91,7 @@ export async function POST(request) {
       .eq("result_id", resultId)
       .maybeSingle();
 
-    const openingEvent = ["result_opened", "conversation_preview_loaded"].includes(eventType);
+    const openingEvent = isOpenEvent;
     const statePayload = {
       actor_user_id: auth.user.id,
       actor_email: auth.email,
@@ -83,8 +100,10 @@ export async function POST(request) {
       is_missed_approach: isMissed,
       first_opened_at: existing?.first_opened_at || (openingEvent ? now : null),
       last_opened_at: openingEvent ? now : existing?.last_opened_at || null,
-      open_count: Math.max(0, Number(existing?.open_count || 0)) + (openingEvent ? 1 : 0),
-      conversation_opened_at: eventType === "conversation_preview_loaded" ? now : existing?.conversation_opened_at || null,
+      open_count: Math.max(0, Number(existing?.open_count || 0)) + (openingEvent && !duplicateOpen ? 1 : 0),
+      // Opening the result modal counts as reviewing it. It no longer depends on
+      // the Intercom transcript preview loading successfully.
+      conversation_opened_at: isOpenEvent ? now : existing?.conversation_opened_at || null,
       acknowledged_at: eventType === "result_acknowledged" ? now : existing?.acknowledged_at || null,
       source_page: sourcePage,
       updated_at: now,
@@ -95,9 +114,8 @@ export async function POST(request) {
       .upsert(statePayload, { onConflict: "actor_email,result_id" });
     if (stateError) throw new Error(stateError.message || "Could not update result engagement.");
 
-    if (eventType === "conversation_preview_loaded") {
-      // This event is sent only after the preview loaded successfully. It is
-      // a stronger signal than a page visit or a click on a result card.
+    if (isOpenEvent && !duplicateOpen) {
+      // The agent opened this result from the Dashboard or Results page.
       await auth.adminClient.from("system_activity_logs").insert({
         actor_user_id: auth.user.id,
         actor_email: auth.email,
@@ -111,7 +129,7 @@ export async function POST(request) {
         target_label: resolvedConversationId || resultId,
         status: "info",
         description: `Opened conversation ${resolvedConversationId || resultId} from ${sourcePage === "/" ? "Dashboard" : "Results"}.`,
-        metadata: { source_page: sourcePage, conversation_id: resolvedConversationId },
+        metadata: { source_page: sourcePage, conversation_id: resolvedConversationId, is_missed_approach: isMissed, event: eventType },
         request_path: new URL(request.url).pathname,
       });
     }

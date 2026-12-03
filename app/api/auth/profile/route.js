@@ -476,6 +476,23 @@ async function findRecentActiveSession(adminClient, email) {
   return data || null;
 }
 
+// A real sign-in is identified by the authentication time Supabase verified
+// (user.last_sign_in_at), not by what the browser reports. Each distinct
+// authentication is logged exactly once as "session_started", even if the
+// browser never reported it. Returning after being idle is not a sign-in.
+async function isNewAuthSignIn(adminClient, email, authSignedInAt) {
+  if (!authSignedInAt) return false;
+  const { data, error } = await adminClient
+    .from("system_activity_logs")
+    .select("metadata")
+    .eq("actor_email", email)
+    .eq("action_type", "session_started")
+    .order("created_at", { ascending: false })
+    .limit(8);
+  if (error) return false;
+  return !(data || []).some((row) => row?.metadata?.auth_signed_in_at === authSignedInAt);
+}
+
 async function touchActivitySession(adminClient, request, user, email, profile) {
   try {
     const nowIso = new Date().toISOString();
@@ -486,7 +503,18 @@ async function touchActivitySession(adminClient, request, user, email, profile) 
       normalizeText(user?.user_metadata?.name) ||
       email;
     const actorRole = email === MASTER_ADMIN_EMAIL ? "master_admin" : profile?.role || "viewer";
-    const recentSession = await findRecentActiveSession(adminClient, email);
+    const lastSignIn = user?.last_sign_in_at ? new Date(user.last_sign_in_at) : null;
+    const authSignedInAt = lastSignIn && !Number.isNaN(lastSignIn.getTime()) ? lastSignIn.toISOString() : "";
+    const newSignIn = await isNewAuthSignIn(adminClient, email, authSignedInAt);
+    if (newSignIn) {
+      // A fresh sign-in closes whatever session was still open.
+      await adminClient
+        .from("user_activity_sessions")
+        .update({ status: "ended", ended_at: nowIso, updated_at: nowIso })
+        .eq("email", email)
+        .eq("status", "active");
+    }
+    const recentSession = newSignIn ? null : await findRecentActiveSession(adminClient, email);
 
     if (recentSession?.id) {
       const { error } = await adminClient
@@ -526,24 +554,41 @@ async function touchActivitySession(adminClient, request, user, email, profile) 
       throw new Error(sessionError.message || "Could not create activity session.");
     }
 
-    await writeSystemLog(adminClient, {
+    const logPayload = {
       actor_user_id: user.id,
       actor_email: email,
       actor_name: actorName,
       actor_role: actorRole,
-      action_type: "session_started",
-      action_label: "User Signed In",
       area: "Authentication",
       status: "info",
-      description: `${actorName} signed in.`,
-      metadata: {
-        source: "profile_sync",
-      },
       request_path: meta.request_path,
       ip_address: meta.ip_address,
       user_agent: meta.user_agent,
       session_id: newSession.id,
-    });
+    };
+    if (newSignIn) {
+      await writeSystemLog(adminClient, {
+        ...logPayload,
+        action_type: "session_started",
+        action_label: "User Signed In",
+        description: `${actorName} signed in.`,
+        metadata: {
+          source: "auth_sign_in",
+          auth_signed_in_at: authSignedInAt,
+          method: normalizeText(user?.app_metadata?.provider) || "unknown",
+        },
+      });
+    } else {
+      // Returning after 30+ idle minutes, or a first load of an older session.
+      // Logged for the timeline but never counted as a sign-in.
+      await writeSystemLog(adminClient, {
+        ...logPayload,
+        action_type: "session_resumed",
+        action_label: "Session Resumed",
+        description: `${actorName} returned to the app.`,
+        metadata: { source: "profile_sync", auth_signed_in_at: authSignedInAt },
+      }).catch(() => null);
+    }
 
     return newSession.id;
   } catch (error) {

@@ -141,18 +141,25 @@ export async function GET(request) {
     if (!roster.length) return json({ ok: true, scope: auth.canViewAllEngagement ? "all_agents" : "own", rows: [], supervisorTeams: activeSupervisorTeams, summary: {} });
 
     const emptyResult = { data: [], error: null };
-    const [sessionsResult, viewsResult, resultsResult, statesResult, opensResult] = await Promise.all([
+    const [sessionsResult, loginsResult, viewsResult, resultsResult, statesResult, opensResult] = await Promise.all([
       emails.length ? auth.adminClient.from("user_activity_sessions").select("email,started_at,last_seen_at").in("email", emails).order("last_seen_at", { ascending: false }).limit(20000) : emptyResult,
-      emails.length ? auth.adminClient.from("system_activity_logs").select("actor_email,target_id,action_type,created_at,metadata").in("actor_email", emails).in("action_type", ["session_started", "session_ended", "page_viewed", "result_opened"]).order("created_at", { ascending: false }).limit(20000) : emptyResult,
+      // Sign-ins and sign-outs are queried on their own so the far larger volume
+      // of page views can never push an agent's last login out of the window.
+      emails.length ? auth.adminClient.from("system_activity_logs").select("actor_email,action_type,created_at,metadata").in("actor_email", emails).in("action_type", ["session_started", "session_ended"]).order("created_at", { ascending: false }).limit(20000) : emptyResult,
+      emails.length ? auth.adminClient.from("system_activity_logs").select("actor_email,target_id,action_type,created_at,metadata").in("actor_email", emails).in("action_type", ["page_viewed", "result_opened"]).order("created_at", { ascending: false }).limit(20000) : emptyResult,
       auth.adminClient.from("audit_results").select("id,conversation_id,employee_name,employee_email,agent_name,team_name,review_sentiment,created_at,replied_at,error").order("created_at", { ascending: false }).limit(50000),
       emails.length ? auth.adminClient.from("result_engagement_state").select("actor_email,result_id,first_opened_at,last_opened_at,conversation_opened_at,open_count,is_missed_approach").in("actor_email", emails).order("last_opened_at", { ascending: false }).limit(50000) : emptyResult,
-      emails.length ? auth.adminClient.from("agent_engagement_events").select("actor_email,source_page,occurred_at,result_id").in("actor_email", emails).eq("event_type", "conversation_preview_loaded").order("occurred_at", { ascending: false }).limit(50000) : emptyResult,
+      emails.length ? auth.adminClient.from("agent_engagement_events").select("actor_email,source_page,occurred_at,result_id").in("actor_email", emails).in("event_type", ["conversation_preview_loaded", "result_opened"]).order("occurred_at", { ascending: false }).limit(50000) : emptyResult,
     ]);
-    const firstError = sessionsResult.error || viewsResult.error || resultsResult.error || statesResult.error || opensResult.error;
+    const firstError = sessionsResult.error || loginsResult.error || viewsResult.error || resultsResult.error || statesResult.error || opensResult.error;
     if (firstError) throw new Error(firstError.message || "Could not load engagement data.");
 
     const sessions = Array.isArray(sessionsResult.data) ? sessionsResult.data : [];
     const views = Array.isArray(viewsResult.data) ? viewsResult.data : [];
+    const authEvents = Array.isArray(loginsResult.data) ? loginsResult.data : [];
+    const dayKey = (value) => { const date = toDate(value); return date ? new Date(date.getTime() + 6 * 3600000).toISOString().slice(0, 10) : ""; };
+    const todayKey = dayKey(new Date());
+    const sevenDaysAgo = new Date(Date.now() - 7 * 86400000);
     const results = (Array.isArray(resultsResult.data) ? resultsResult.data : []).filter((row) => !row.error);
     const states = Array.isArray(statesResult.data) ? statesResult.data : [];
     const openedEvents = Array.isArray(opensResult.data) ? opensResult.data : [];
@@ -174,6 +181,7 @@ export async function GET(request) {
       const email = agent.employee_email;
       const agentSessions = sessions.filter((row) => normalizeServerEmail(row.email) === email);
       const agentViews = views.filter((row) => normalizeServerEmail(row.actor_email) === email);
+      const agentAuthEvents = authEvents.filter((row) => normalizeServerEmail(row.actor_email) === email);
       const agentResults = results.filter((row) => resultMatchesAgent(row, agent));
       const stateByResult = new Map(states.filter((row) => normalizeServerEmail(row.actor_email) === email).map((row) => [String(row.result_id), row]));
       const weeklyResults = agentResults.filter((row) => (toDate(row.created_at) || toDate(row.replied_at)) >= weekStart);
@@ -193,12 +201,14 @@ export async function GET(request) {
       const dashboardResultOpens = resultOpens.filter((row) => row.source_page === "/");
       const resultsPageResultOpens = resultOpens.filter((row) => row.source_page === "/results");
       const lastConversationOpened = Array.from(stateByResult.values()).reduce((value, row) => latest(value, row.conversation_opened_at), null);
-      const loginEvents = agentViews.filter((row) => row.action_type === "session_started");
+      const loginEvents = agentAuthEvents.filter((row) => row.action_type === "session_started");
+      const recentLogins = loginEvents.filter((row) => toDate(row.created_at) >= sevenDaysAgo);
+      const recentVisits = agentViews.filter((row) => row.action_type === "page_viewed" && toDate(row.created_at) >= sevenDaysAgo);
       const lastLoggedLogin = loginEvents.reduce((value, row) => latest(value, row.created_at), null);
       const lastLogin = lastLoggedLogin;
-      const lastLogout = agentViews.filter((row) => row.action_type === "session_ended").reduce((value, row) => latest(value, row.created_at), null);
+      const lastLogout = agentAuthEvents.filter((row) => row.action_type === "session_ended").reduce((value, row) => latest(value, row.created_at), null);
       const lastSessionActivity = agentSessions.reduce((value, row) => latest(value, row.last_seen_at || row.started_at), null);
-      const lastLoggedActivity = agentViews.reduce((value, row) => latest(value, row.created_at), null);
+      const lastLoggedActivity = [...agentViews, ...agentAuthEvents].reduce((value, row) => latest(value, row.created_at), null);
       const lastActive = latest(lastSessionActivity, lastLoggedActivity);
 
       return {
@@ -211,6 +221,10 @@ export async function GET(request) {
         intercom_agent_name: agent.intercom_agent_name || "",
         last_login_at: lastLogin,
         last_logout_at: lastLogout,
+        signed_in_today: Boolean(lastLogin && dayKey(lastLogin) === todayKey),
+        logins_last_7_days: recentLogins.length,
+        login_days_last_7_days: new Set(recentLogins.map((row) => dayKey(row.created_at))).size,
+        app_visit_days_last_7_days: new Set(recentVisits.map((row) => dayKey(row.created_at))).size,
         last_active_at: lastActive,
         dashboard_result_opens: dashboardResultOpens.length,
         results_page_result_opens: resultsPageResultOpens.length,
@@ -247,6 +261,7 @@ export async function GET(request) {
       summary: {
         agents: rows.length,
         never_logged_in: rows.filter((row) => row.status === "never_logged_in").length,
+        not_signed_in_today: rows.filter((row) => !row.signed_in_today).length,
         agents_with_unopened_misses: rows.filter((row) => row.unopened_misses > 0).length,
         unopened_misses: rows.reduce((sum, row) => sum + row.unopened_misses, 0),
         results_opened_this_week: rows.reduce((sum, row) => sum + row.results_opened_this_week, 0),

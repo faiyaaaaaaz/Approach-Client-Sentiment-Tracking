@@ -1,4 +1,5 @@
 import "./globals.css";
+import "./design-system.css";
 import AppShellClient from "./components/AppShellClient";
 
 export const metadata = {
